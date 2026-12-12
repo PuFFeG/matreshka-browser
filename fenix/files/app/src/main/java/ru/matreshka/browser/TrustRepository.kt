@@ -32,7 +32,7 @@ data class TrustEntry(
 data class EffectiveTrust(
     val config: TrustConfig,
     val entries: List<TrustEntry>,
-    val staleReason: String?,
+    val warningReason: String?,
 )
 
 /**
@@ -51,9 +51,6 @@ object TrustRepository {
     private const val DIRECTORY = "matreshka"
     private const val USER_FILE = "user_trust.json"
     private const val REMOTE_FILE = "remote_trust.json"
-
-    /** Warn when the list has not been updated for this many days. */
-    private const val STALE_DAYS = 60L
 
     /** Warn when a bundled CA expires within this many days. */
     private const val CA_EXPIRY_WARNING_DAYS = 90L
@@ -175,19 +172,11 @@ object TrustRepository {
         return EffectiveTrust(
             config = config,
             entries = entries,
-            staleReason = staleReason(updatedAt, base.roots),
+            warningReason = caExpiryReason(base.roots),
         )
     }
 
-    private fun staleReason(updatedAt: String, roots: List<String>): String? {
-        val updated = parseDate(updatedAt)
-        if (updated != null) {
-            val days = ChronoUnit.DAYS.between(updated, LocalDate.now())
-            if (days > STALE_DAYS) {
-                return "Список не обновлялся $days дн. (последнее обновление: $updatedAt)"
-            }
-        }
-
+    private fun caExpiryReason(roots: List<String>): String? {
         val expiry = earliestExpiry(roots)
         if (expiry != null) {
             val left = ChronoUnit.DAYS.between(LocalDate.now(), expiry)

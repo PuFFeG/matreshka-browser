@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Apply the Matreshka core patch and Fenix overlay to a Firefox source tree.
+# Apply the Matreshka core patch, the new Fenix files, and the ordered Fenix
+# patch series to a Firefox source tree.
 # Usage: FIREFOX_SRC=/path/to/firefox ./scripts/apply.sh
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -18,9 +19,9 @@ if command -v git >/dev/null 2>&1; then
         echo "error: core patch does not apply cleanly; rebase it first" >&2
         exit 1
     fi
-elif (cd "$SRC" && patch -p1 --dry-run --forward < "$PATCH" >/dev/null 2>&1); then
-    (cd "$SRC" && patch -p1 --forward < "$PATCH")
-elif (cd "$SRC" && patch -p1 --dry-run --reverse < "$PATCH" >/dev/null 2>&1); then
+elif (cd "$SRC" && patch -p1 --dry-run --forward --fuzz=0 < "$PATCH" >/dev/null 2>&1); then
+    (cd "$SRC" && patch -p1 --forward --fuzz=0 < "$PATCH")
+elif (cd "$SRC" && patch -p1 --dry-run --reverse --fuzz=0 < "$PATCH" >/dev/null 2>&1); then
     echo "core patch already applied"
 else
     echo "error: core patch does not apply cleanly; rebase it first" >&2
@@ -28,9 +29,24 @@ else
 fi
 
 if "$ROOT/scripts/apply-fenix-patches.sh" --check "$SRC"; then
-    echo "Fenix patches already applied; skipping overlay"
+    fenix_state=0
 else
-    echo "==> Applying Fenix overlay"
-    "$ROOT/fenix/apply.sh" "$SRC/mobile/android/fenix"
-    "$ROOT/scripts/apply-fenix-patches.sh" "$SRC"
+    fenix_state=$?
 fi
+
+case "$fenix_state" in
+    0)
+        echo "Fenix patches already applied; skipping overlay"
+        ;;
+    1)
+        echo "==> Installing new Matreshka Fenix files"
+        "$ROOT/fenix/apply.sh" "$SRC/mobile/android/fenix"
+        echo "==> Applying Fenix patch series"
+        "$ROOT/scripts/apply-fenix-patches.sh" "$SRC"
+        ;;
+    *)
+        # apply-fenix-patches.sh already explained the mixed tree and asked for
+        # a pristine source tree; do not copy anything over it.
+        exit "$fenix_state"
+        ;;
+esac

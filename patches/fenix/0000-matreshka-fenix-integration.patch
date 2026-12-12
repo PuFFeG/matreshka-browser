@@ -1,0 +1,400 @@
+diff --git a/mobile/android/fenix/app/build.gradle b/mobile/android/fenix/app/build.gradle
+--- a/mobile/android/fenix/app/build.gradle
++++ b/mobile/android/fenix/app/build.gradle
+@@ -48,11 +48,12 @@ android {
+             arg("room.schemaLocation", "$projectDir/schemas".toString())
+         }
+ 
+-        applicationId "org.mozilla"
++        applicationId "ru.matreshka.browser"
+         minSdk config.minSdkVersion
+         targetSdk config.targetSdkVersion
+-        versionCode 1
+-        versionName Config.generateDebugVersionName()
++        // MATRESHKA: public identity of the app.
++        versionCode 2016201450
++        versionName "0.4.0"
+         vectorDrawables.useSupportLibrary = true
+         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+         testInstrumentationRunnerArguments clearPackageData: 'true'
+@@ -111,7 +112,7 @@ android {
+         debug {
+             shrinkResources = false
+             minifyEnabled = false
+-            applicationIdSuffix ".fenix.debug"
++            // MATRESHKA: keep one package id for both local debug and release builds.
+             resValue "bool", "IS_DEBUG", "true"
+             pseudoLocalesEnabled = true
+         }
+@@ -143,18 +144,11 @@ android {
+         }
+         release releaseTemplate >> {
+             buildConfigField "boolean", "USE_RELEASE_VERSIONING", "true"
+-            applicationIdSuffix ".firefox"
+-            def deepLinkSchemeValue = "fenix"
++            // MATRESHKA: ship as ru.matreshka.browser, without a Firefox channel suffix
++            // or Mozilla's sharedUserId.
++            def deepLinkSchemeValue = "matreshka"
+             buildConfigField "String", "DEEP_LINK_SCHEME", "\"$deepLinkSchemeValue\""
+             manifestPlaceholders.putAll([
+-                    // This release type is meant to replace Firefox (Release channel) and therefore needs to inherit
+-                    // its sharedUserId for all eternity. See:
+-                    // https://searchfox.org/mozilla-esr68/search?q=moz_android_shared_id&case=false&regexp=false&path=
+-                    // Shipping an app update without sharedUserId can have
+-                    // fatal consequences. For example see:
+-                    //  - https://issuetracker.google.com/issues/36924841
+-                    //  - https://issuetracker.google.com/issues/36905922
+-                    "sharedUserId": "org.mozilla.firefox.sharedID",
+                     "deepLinkScheme": deepLinkSchemeValue,
+             ])
+         }
+@@ -301,7 +295,13 @@ androidComponents {
+         // their buildConfigField. The legacy variant API exposed buildConfigFields on the build type
+         // object so we could read the flag directly; onVariants only gives us the build type name, so
+         // we gate on the names instead.
+-        if (buildType in ['nightly', 'beta', 'release', 'benchmark']) {
++        if (buildType == 'release') {
++            // MATRESHKA: independent versioning; do not inherit Firefox/Fennec version names.
++            variant.outputs.each { output ->
++                output.versionName.set("0.4.0")
++                output.versionCode.set(2016201450)
++            }
++        } else if (buildType in ['nightly', 'beta', 'benchmark']) {
+             // The Google Play Store does not allow multiple APKs for the same app that all have the
+             // same version code. Therefore we need to have different version codes for our ARM and x86
+             // builds.
+diff --git a/mobile/android/fenix/app/src/main/AndroidManifest.xml b/mobile/android/fenix/app/src/main/AndroidManifest.xml
+--- a/mobile/android/fenix/app/src/main/AndroidManifest.xml
++++ b/mobile/android/fenix/app/src/main/AndroidManifest.xml
+@@ -513,6 +513,11 @@
+             >
+         </activity>
+ 
++        <activity
++            android:name="ru.matreshka.browser.MatreshkaSitesActivity"
++            android:exported="false"
++            android:theme="@style/NormalTheme" />
++
+         <activity
+             android:name=".HomeActivity"
+             android:theme="@style/SplashScreenThemeBase"
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/Core.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/Core.kt
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/Core.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/Core.kt
+@@ -156,6 +156,7 @@ import org.mozilla.fenix.translations.TranslationsEnabledSettings
+ import org.mozilla.fenix.utils.Settings.DeleteDownloadBehavior
+ import org.mozilla.fenix.utils.getUndoDelay
+ import org.mozilla.geckoview.GeckoRuntime
++import ru.matreshka.browser.MatreshkaStorageMiddleware
+ 
+ internal val ADDITIONAL_BUNDLED_SEARCH_ENGINE_IDS = listOf("reddit", "youtube")
+ 
+@@ -418,6 +419,7 @@ class Core(
+                 BrowserVisualCompletenessMiddleware(visualCompletenessQueue),
+                 TabGroupMiddleware(tabGroupRepository = tabGroupRepository, scope = applicationScope),
+                 PictureInPictureMiddleware(),
++                MatreshkaStorageMiddleware(context),
+             )
+ 
+         BrowserStore(
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/toolbar/BrowserToolbarMiddleware.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/toolbar/BrowserToolbarMiddleware.kt
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/toolbar/BrowserToolbarMiddleware.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/toolbar/BrowserToolbarMiddleware.kt
+@@ -4,10 +4,13 @@
+ 
+ package org.mozilla.fenix.components.toolbar
+ 
++import android.app.Activity
+ import android.content.Context
++import android.content.Intent
+ import android.os.Build
+ import android.text.TextUtils
+ import androidx.annotation.VisibleForTesting
++import androidx.appcompat.app.AlertDialog
+ import androidx.navigation.NavController
+ import kotlinx.coroutines.CoroutineDispatcher
+ import kotlinx.coroutines.CoroutineScope
+@@ -169,6 +172,10 @@ import org.mozilla.fenix.translations.TranslationsEnabledSettings
+ import org.mozilla.fenix.utils.Settings
+ import org.mozilla.fenix.utils.Stories.hasUrlOfAHomeScreenStory
+ import org.mozilla.fenix.utils.Stories.hasUrlOfAStoriesScreenStory
++import ru.matreshka.browser.MatreshkaSitesActivity
++import ru.matreshka.browser.TrustWarning
++import ru.matreshka.browser.TrustWarningEvaluator
++import ru.matreshka.browser.TrustWarningKind
+ 
+ @VisibleForTesting
+ internal sealed class DisplayActions(override val source: Source) : BrowserToolbarEvent {
+@@ -740,6 +747,11 @@ class BrowserToolbarMiddleware(
+ 
+     private fun onSiteInfoClicked() {
+         val tab = browserStore.state.selectedTab ?: return
++        val matreshkaWarning = TrustWarningEvaluator.evaluate(uiContext, tab.content.url, tab.content.securityInfo)
++        if (matreshkaWarning.kind == TrustWarningKind.OUT_OF_LIST || matreshkaWarning.kind == TrustWarningKind.STALE) {
++            showMatreshkaWarning(matreshkaWarning)
++            return
++        }
+         scope.launch(ioDispatcher) {
+             val sitePermissions: SitePermissions? =
+                 tab.content.url.getOrigin()?.let { origin ->
+@@ -773,6 +785,27 @@ class BrowserToolbarMiddleware(
+         }
+     }
+ 
++    private fun showMatreshkaWarning(warning: TrustWarning) {
++        val title =
++            if (warning.kind == TrustWarningKind.STALE) {
++                uiContext.getString(R.string.matreshka_warning_stale_title)
++            } else {
++                uiContext.getString(R.string.matreshka_warning_out_of_list_title)
++            }
++        AlertDialog.Builder(uiContext)
++            .setTitle(title)
++            .setMessage(warning.details)
++            .setPositiveButton(R.string.matreshka_warning_dismiss, null)
++            .setNeutralButton(R.string.matreshka_warning_open_list) { _, _ ->
++                val intent = Intent(uiContext, MatreshkaSitesActivity::class.java)
++                if (uiContext !is Activity) {
++                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
++                }
++                uiContext.startActivity(intent)
++            }
++            .show()
++    }
++
+     private fun updateStartBrowserActions(store: Store<BrowserToolbarState, BrowserToolbarAction>) =
+         store.dispatch(BrowserActionsStartUpdated(buildStartBrowserActions()))
+ 
+@@ -1450,6 +1483,9 @@ class BrowserToolbarMiddleware(
+                     (browserStore.state.selectedTab?.content?.permissionHighlights?.permissionsChanged == true) ||
+                         (browserStore.state.selectedTab?.trackingProtection?.ignoredOnTrackingProtection == true)
+                 val selectedTab = browserStore.state.selectedTab
++                val matreshkaWarning = selectedTab?.let {
++                    TrustWarningEvaluator.evaluate(uiContext, it.content.url, it.content.securityInfo)
++                }
+                 if (browserScreenStore.state.isShowingTabReloadCover) {
+                     // Placeholder warning shield while a cached thumbnail is covering the engine view.
+                     buildSiteInfoAction(
+@@ -1486,6 +1522,17 @@ class BrowserToolbarMiddleware(
+                         onClick = StartPageActions.SiteInfoClicked,
+                         testTag = SITE_INFO_INSECURE_CONNECTION,
+                     )
++                } else if (
++                    matreshkaWarning?.kind == TrustWarningKind.OUT_OF_LIST ||
++                        matreshkaWarning?.kind == TrustWarningKind.STALE
++                ) {
++                    buildSiteInfoAction(
++                        drawableResId = R.drawable.matreshka_warning_shield,
++                        contentDescription = R.string.matreshka_warning_site_info,
++                        highlighted = true,
++                        onClick = StartPageActions.SiteInfoClicked,
++                        testTag = SITE_INFO_SECURE,
++                    )
+                 } else if (
+                     selectedTab.trackingProtection.enabled &&
+                         !selectedTab.trackingProtection.ignoredOnTrackingProtection
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/gecko/GeckoProvider.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/gecko/GeckoProvider.kt
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/gecko/GeckoProvider.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/gecko/GeckoProvider.kt
+@@ -5,6 +5,8 @@
+ package org.mozilla.fenix.gecko
+ 
+ import android.content.Context
++import android.os.Handler
++import android.os.Looper
+ import androidx.annotation.VisibleForTesting
+ import kotlinx.coroutines.CoroutineScope
+ import mozilla.components.browser.engine.gecko.autofill.GeckoAutocompleteStorageDelegate
+@@ -24,6 +26,8 @@ import org.mozilla.fenix.ext.components
+ import org.mozilla.fenix.nimbus.FxNimbus
+ import org.mozilla.geckoview.GeckoRuntime
+ import org.mozilla.geckoview.GeckoRuntimeSettings
++import ru.matreshka.browser.MatreshkaTrustBridge
++import ru.matreshka.browser.TrustRepository
+ 
+ object GeckoProvider {
+     private var runtime: GeckoRuntime? = null
+@@ -54,6 +58,23 @@ object GeckoProvider {
+         return runtime!!
+     }
+ 
++    /** The already created runtime, if any. */
++    fun getRuntime(): GeckoRuntime? = runtime
++
++    /** Re-applies the effective Matreshka trust bundle to a running engine. */
++    fun refreshTrust(context: Context) {
++        val current = runtime ?: return
++        val trustText =
++            runCatching {
++                TrustRepository.effective(context).config.toGeckoViewFormat()
++            }
++                .getOrNull() ?: return
++
++        Handler(Looper.getMainLooper()).post {
++            MatreshkaTrustBridge.applyToSettings(trustText, current.settings)
++        }
++    }
++
+     private fun createRuntime(
+         context: Context,
+         autofillStorage: Lazy<CreditCardsAddressesStorage>,
+@@ -143,6 +164,11 @@ object GeckoProvider {
+                 .isolatedProcessEnabled(context.components.settings.isIsolatedProcessEnabled)
+                 .appZygoteProcessEnabled(context.components.settings.isAppZygoteEnabled)
+ 
++        MatreshkaTrustBridge.applyToBuilder(
++            TrustRepository.effective(context).config.toGeckoViewFormat(),
++            builder,
++        )
++
+         if (FxNimbus.features.fission.value().shouldUseNimbus) {
+             builder.fissionEnabled(FxNimbus.features.fission.value().enabled)
+         }
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/settings/SettingsFragment.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/settings/SettingsFragment.kt
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/settings/SettingsFragment.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/settings/SettingsFragment.kt
+@@ -92,6 +92,7 @@ import org.mozilla.fenix.settings.account.SignInPromoPreference
+ import org.mozilla.fenix.snackbar.FenixSnackbarDelegate
+ import org.mozilla.fenix.snackbar.SnackbarBinding
+ import org.mozilla.fenix.utils.Settings
++import ru.matreshka.browser.MatreshkaSitesActivity
+ 
+ /** Main settings screen. */
+ @Suppress("LargeClass", "TooManyFunctions")
+@@ -500,6 +501,11 @@ class SettingsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFragment
+                 }
+ 
+                 // Advanced preferences
++                resources.getString(R.string.pref_key_matreshka_sites) -> {
++                    startActivity(Intent(requireContext(), MatreshkaSitesActivity::class.java))
++                    null
++                }
++
+                 resources.getString(R.string.pref_key_addons) -> {
+                     Addons.openAddonsInSettings.record(NoExtras())
+                     SettingsFragmentDirections.actionSettingsFragmentToAddonsFragment()
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/utils/Settings.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/utils/Settings.kt
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/utils/Settings.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/utils/Settings.kt
+@@ -1148,7 +1148,8 @@ class Settings(
+     var offerTranslation: Boolean by
+         booleanPreference(
+             appContext.getPreferenceKey(R.string.pref_key_translations_offer),
+-            default = true,
++            // MATRESHKA: the automatic popup is disruptive for the Russian sites this fork targets.
++            default = false,
+         )
+ 
+     /** Indicates if the user denies to ever see again the Remote Settings crash pull UI. */
+@@ -3216,7 +3217,8 @@ class Settings(
+     val showDohEntryPoint by
+         booleanPreference(
+             key = appContext.getPreferenceKey(R.string.pref_key_doh_settings_enabled),
+-            default = { FxNimbus.features.doh.value().showUi },
++            // MATRESHKA: keep DNS-over-HTTPS settings accessible without waiting for Nimbus.
++            default = true,
+         )
+ 
+     /**
+diff --git a/mobile/android/fenix/app/src/main/res/mipmap-anydpi/ic_launcher.xml b/mobile/android/fenix/app/src/main/res/mipmap-anydpi/ic_launcher.xml
+--- a/mobile/android/fenix/app/src/main/res/mipmap-anydpi/ic_launcher.xml
++++ b/mobile/android/fenix/app/src/main/res/mipmap-anydpi/ic_launcher.xml
+@@ -3,7 +3,7 @@
+    - License, v. 2.0. If a copy of the MPL was not distributed with this
+    - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+ <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+-    <background android:drawable="@color/ic_launcher_background"/>
+-    <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+-    <monochrome android:drawable="@drawable/ic_launcher_monochrome"/>
++    <background android:drawable="@drawable/matreshka_launcher_background" />
++    <foreground android:drawable="@drawable/matreshka_launcher_foreground" />
++    <monochrome android:drawable="@drawable/matreshka_launcher_monochrome" />
+ </adaptive-icon>
+diff --git a/mobile/android/fenix/app/src/main/res/mipmap-anydpi/ic_launcher_round.xml b/mobile/android/fenix/app/src/main/res/mipmap-anydpi/ic_launcher_round.xml
+--- a/mobile/android/fenix/app/src/main/res/mipmap-anydpi/ic_launcher_round.xml
++++ b/mobile/android/fenix/app/src/main/res/mipmap-anydpi/ic_launcher_round.xml
+@@ -3,7 +3,7 @@
+    - License, v. 2.0. If a copy of the MPL was not distributed with this
+    - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+ <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+-    <background android:drawable="@color/ic_launcher_background"/>
+-    <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+-    <monochrome android:drawable="@drawable/ic_launcher_monochrome"/>
++    <background android:drawable="@drawable/matreshka_launcher_background" />
++    <foreground android:drawable="@drawable/matreshka_launcher_foreground" />
++    <monochrome android:drawable="@drawable/matreshka_launcher_monochrome" />
+ </adaptive-icon>
+diff --git a/mobile/android/fenix/app/src/main/res/values/static_strings.xml b/mobile/android/fenix/app/src/main/res/values/static_strings.xml
+--- a/mobile/android/fenix/app/src/main/res/values/static_strings.xml
++++ b/mobile/android/fenix/app/src/main/res/values/static_strings.xml
+@@ -4,7 +4,7 @@
+    - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+ <resources xmlns:tools="http://schemas.android.com/tools">
+     <!-- Name of the application -->
+-    <string name="app_name" translatable="false">Firefox Fenix</string>
++    <string name="app_name" translatable="false">matreshka-browser</string>
+     <string name="firefox" translatable="false">Firefox</string>
+ 
+     <!-- Preference for developers -->
+@@ -463,4 +463,13 @@
+     <string name="wallpaper_wrexham_title" translatable="false">Wrexham A.F.C.</string>
+     <!-- Proper name of the team shown in the Wrexham widget header. As it is a brand name we do not want it translated. -->
+     <string name="wrex_widget_team_name" translatable="false">Wrexham AFC</string>
++
++    <!-- Matreshka trust feature -->
++    <string name="matreshka_trust_sites_title" translatable="false">Список сайтов Минцифры</string>
++    <string name="matreshka_warning_site_info" translatable="false">Сертификат Минцифры: домен вне списка</string>
++    <string name="matreshka_warning_out_of_list_title" translatable="false">Домен вне списка Минцифры</string>
++    <string name="matreshka_warning_stale_title" translatable="false">Сертификат Минцифры истекает</string>
++    <string name="matreshka_warning_dismiss" translatable="false">Понятно</string>
++    <string name="matreshka_warning_open_list" translatable="false">Список сайтов</string>
++    <string name="pref_key_matreshka_sites" translatable="false">pref_key_matreshka_sites</string>
+ </resources>
+diff --git a/mobile/android/fenix/app/src/main/res/xml/preferences.xml b/mobile/android/fenix/app/src/main/res/xml/preferences.xml
+--- a/mobile/android/fenix/app/src/main/res/xml/preferences.xml
++++ b/mobile/android/fenix/app/src/main/res/xml/preferences.xml
+@@ -182,6 +182,11 @@
+         android:title="@string/preferences_category_advanced"
+         android:key="@string/pref_key_advanced"
+         android:layout="@layout/preference_category_no_icon_style">
++        <androidx.preference.Preference
++            android:key="@string/pref_key_matreshka_sites"
++            app:iconSpaceReserved="false"
++            android:title="@string/matreshka_trust_sites_title" />
++
+         <androidx.preference.Preference
+             android:key="@string/pref_key_addons"
+             app:iconSpaceReserved="false"
+diff --git a/mobile/android/fenix/app/src/release/AndroidManifest.xml b/mobile/android/fenix/app/src/release/AndroidManifest.xml
+--- a/mobile/android/fenix/app/src/release/AndroidManifest.xml
++++ b/mobile/android/fenix/app/src/release/AndroidManifest.xml
+@@ -3,16 +3,7 @@
+    - License, v. 2.0. If a copy of the MPL was not distributed with this
+    - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+ 
+-<!--
+-  sharedUserId: This release type is meant to replace Firefox (Release channel) and therefore needs to inherit
+-                its sharedUserId for all eternity. Shipping an app update without sharedUserId can have
+-                fatal consequences. For example see:
+-                - https://issuetracker.google.com/issues/36924841
+-                - https://issuetracker.google.com/issues/36905922
+--->
+-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+-    xmlns:tools="http://schemas.android.com/tools"
+-    android:sharedUserId="${sharedUserId}"
+-    android:sharedUserMaxSdkVersion="32"
+-    tools:targetApi="33">
++<!-- MATRESHKA: Matreshka is an independent app; it must not inherit
++     Mozilla's Firefox sharedUserId. -->
++<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+ </manifest>
+diff --git a/mobile/android/fenix/app/src/release/res/values/static_strings.xml b/mobile/android/fenix/app/src/release/res/values/static_strings.xml
+--- a/mobile/android/fenix/app/src/release/res/values/static_strings.xml
++++ b/mobile/android/fenix/app/src/release/res/values/static_strings.xml
+@@ -4,5 +4,5 @@
+    - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+ <resources>
+     <!-- Name of the application -->
+-    <string name="app_name" translatable="false">Firefox</string>
++    <string name="app_name" translatable="false">matreshka-browser</string>
+ </resources>

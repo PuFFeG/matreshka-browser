@@ -79,17 +79,17 @@ object TrustWarningEvaluator {
                 append("Домен отсутствует в списке доверенных сайтов Минцифры. ")
                 append("Сертификат принят по правилу для зон .ru и .рф; это ожидаемо для российских сайтов, ")
                 append("но проверьте адрес: при перехвате трафика возможен MITM.")
-                effective.staleReason?.let { append("\n\n").append(it) }
+                effective.warningReason?.let { append("\n\n").append(it) }
             }
             return TrustWarning(TrustWarningKind.OUT_OF_LIST, host, issuer, details)
         }
 
-        effective.staleReason?.let { reason ->
+        effective.warningReason?.let { reason ->
             return TrustWarning(
                 TrustWarningKind.STALE,
                 host,
                 issuer,
-                "Соединение защищено сертификатом Минцифры, но данные списка устарели: $reason",
+                "Соединение защищено сертификатом Минцифры, но срок действия встроенного сертификата подходит к концу: $reason",
             )
         }
 

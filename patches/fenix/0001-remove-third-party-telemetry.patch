@@ -1,7 +1,7 @@
 diff --git a/mobile/android/fenix/app/build.gradle b/mobile/android/fenix/app/build.gradle
 --- a/mobile/android/fenix/app/build.gradle
 +++ b/mobile/android/fenix/app/build.gradle
-@@ -348,24 +348,10 @@
+@@ -351,25 +351,11 @@ android.defaultConfig.with {
      buildConfigField 'boolean', 'CRASH_REPORTING', 'true'
      buildConfigField 'boolean', 'TELEMETRY', 'true'
  
@@ -16,17 +16,18 @@ diff --git a/mobile/android/fenix/app/build.gradle b/mobile/android/fenix/app/bu
      // build, so debug builds (overridden below) use a fixed string instead.
      def buildDate = LocalDateTime.parse(getBuildId(gradle.mozconfig.topobjdir, providers.environmentVariable("MOZ_BUILD_DATE").getOrNull()), DateTimeFormatter.ofPattern("yyyyMMddHHmmss")).toString()
      buildConfigField 'String', 'BUILD_DATE', '"' + buildDate + '"'
--
+ 
 -    try {
 -        def token = new File("${rootDir}/.adjust_token").text.trim()
 -        buildConfigField 'String', 'ADJUST_TOKEN', '"' + token + '"'
 -    } catch (FileNotFoundException ignored) {
 -        buildConfigField 'String', 'ADJUST_TOKEN', 'null'
 -    }
- 
+-
      try {
          def url = new File("${rootDir}/.nimbus").text.trim()
-@@ -417,8 +403,6 @@
+         buildConfigField 'String', 'NIMBUS_ENDPOINT', '"' + url + '"'
+@@ -420,8 +406,6 @@ android.buildTypes.debug.with {
      buildConfigField 'boolean', 'CRASH_REPORTING', 'false'
      buildConfigField 'boolean', 'TELEMETRY', 'false'
      buildConfigField 'String', 'BUILD_DATE', '"debug build"'
@@ -35,7 +36,7 @@ diff --git a/mobile/android/fenix/app/build.gradle b/mobile/android/fenix/app/bu
  
      if (gradle.hasProperty("localProperties.nimbus.remote-settings.url")) {
          def url = gradle.getProperty("localProperties.nimbus.remote-settings.url")
-@@ -570,9 +554,7 @@
+@@ -582,9 +566,7 @@ dependencies {
      implementation project(':components:lib-bookmark-parser-jsoup')
      implementation project(':components:lib-passwords-file')
      implementation project(':components:lib-crash')
@@ -44,8 +45,8 @@ diff --git a/mobile/android/fenix/app/build.gradle b/mobile/android/fenix/app/bu
 -    implementation project(':components:lib-push-firebase')
      implementation project(':components:lib-state')
      implementation project(':components:lib-accelerometer-sensormanager')
-     implementation project(':components:lib-integrity-googleplay')
-@@ -583,7 +565,6 @@
+     implementation project(':components:lib-installation-blockstore')
+@@ -596,7 +578,6 @@ dependencies {
      implementation ComponentsDependencies.mozilla_appservices_syncmanager
  
      implementation libs.accompanist.drawablepainter
@@ -53,7 +54,7 @@ diff --git a/mobile/android/fenix/app/build.gradle b/mobile/android/fenix/app/bu
      implementation libs.androidx.activity
      implementation libs.androidx.annotation
      implementation libs.androidx.appcompat
-@@ -634,13 +615,13 @@
+@@ -647,13 +628,13 @@ dependencies {
      implementation libs.google.material
      implementation libs.installreferrer
      implementation libs.kotlinx.coroutines
@@ -71,21 +72,22 @@ diff --git a/mobile/android/fenix/app/build.gradle b/mobile/android/fenix/app/bu
 diff --git a/mobile/android/fenix/app/src/main/AndroidManifest.xml b/mobile/android/fenix/app/src/main/AndroidManifest.xml
 --- a/mobile/android/fenix/app/src/main/AndroidManifest.xml
 +++ b/mobile/android/fenix/app/src/main/AndroidManifest.xml
-@@ -54,10 +54,6 @@
-     <!-- Needed to support Credential Manager with Android 14 and later. -->
+@@ -55,10 +55,6 @@
      <uses-permission android:name="android.permission.CREDENTIAL_MANAGER_SET_ORIGIN" />
      <uses-permission android:name="android.permission.CREDENTIAL_MANAGER_QUERY_CANDIDATE_CREDENTIALS" />
--
+ 
 -    <!-- Needed to get distribution information from partners.
 -    This is NOT required for the adjust plugin. -->
 -    <uses-permission android:name="com.adjust.preinstall.READ_PERMISSION"/>
- 
+-
      <uses-permission android:name="${applicationId}.permission.PROFILER_INTERNAL" />
  
-@@ -840,14 +836,6 @@
+     <!-- Needed to prompt the user directly for app uninstallation as part of an
+@@ -849,14 +845,6 @@
+             android:name=".messaging.NotificationDismissedService"
              android:exported="false" />
  
-         <service
+-        <service
 -            android:name=".push.FirebasePushService"
 -            android:exported="false">
 -            <intent-filter>
@@ -93,11 +95,10 @@ diff --git a/mobile/android/fenix/app/src/main/AndroidManifest.xml b/mobile/andr
 -            </intent-filter>
 -        </service>
 -
--        <service
+         <service
              android:name=".perf.ProfilerService"
              android:foregroundServiceType="specialUse"
-             android:exported="false">
-@@ -873,15 +861,6 @@
+@@ -883,15 +871,6 @@
              android:readPermission="android.permission.DUMP"
              android:grantUriPermissions="false" />
  
@@ -113,11 +114,10 @@ diff --git a/mobile/android/fenix/app/src/main/AndroidManifest.xml b/mobile/andr
          <!-- Removes the default Workmanager  initialization so that we can use on-demand initializer. -->
          <provider
              android:name="androidx.startup.InitializationProvider"
-@@ -914,17 +893,6 @@
-                 android:name="androidx.emoji2.text.EmojiCompatInitializer"
+@@ -925,17 +904,6 @@
                  tools:node="remove" />
          </provider>
--
+ 
 -        <!-- For adjust pre-installs -->
 -        <!-- https://dev.adjust.com/en/sdk/android/setup/preinstalled#system-installer-receiver-->
 -        <receiver
@@ -128,9 +128,24 @@ diff --git a/mobile/android/fenix/app/src/main/AndroidManifest.xml b/mobile/andr
 -                <action android:name="com.attribution.SYSTEM_INSTALLER_REFERRER" />
 -            </intent-filter>
 -        </receiver>
- 
+-
          <receiver android:name="org.mozilla.fenix.components.share.SaveToPdfReceiver"
              android:exported="false">
+             <intent-filter>
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/FenixApplication.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/FenixApplication.kt
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/FenixApplication.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/FenixApplication.kt
+@@ -429,10 +429,6 @@ open class FenixApplication : Application(), Provider, ThemeProvider {
+                         components.settings.hasMadeMarketingTelemetrySelection,
+                 isDailyUsagePingEnabled = components.settings.isDailyUsagePingEnabled,
+             )
+-        } else {
+-            CoroutineScope(IO).launch {
+-                components.distributionIdManager.startAdjustIfSkippingConsentScreen()
+-            }
+         }
+ 
+         setupPush()
 diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/Analytics.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/Analytics.kt
 --- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/Analytics.kt
 +++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/Analytics.kt
@@ -142,7 +157,7 @@ diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components
  import android.app.PendingIntent
  import android.content.Context
  import android.content.Intent
-@@ -14,22 +13,16 @@
+@@ -15,23 +14,17 @@ import mozilla.components.lib.crash.runtimetagproviders.BuildRuntimeTagProvider
  import mozilla.components.lib.crash.runtimetagproviders.EnvironmentRuntimeProvider
  import mozilla.components.lib.crash.runtimetagproviders.ExperimentDataRuntimeTagProvider
  import mozilla.components.lib.crash.runtimetagproviders.VersionInfoProvider
@@ -154,6 +169,7 @@ diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components
  import mozilla.components.lib.crash.store.CrashReportOption
 -import mozilla.components.support.ktx.android.content.isMainProcess
  import mozilla.components.support.utils.Browsers
+ import mozilla.components.support.utils.BuildMetadata
  import mozilla.components.support.utils.RunWhenReadyQueue
  import mozilla.components.support.utils.ext.packageManagerCompatHelper
 -import org.mozilla.fenix.BuildConfig
@@ -165,11 +181,10 @@ diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components
  import org.mozilla.fenix.components.metrics.DefaultMetricsStorage
  import org.mozilla.fenix.components.metrics.FirstSessionMetricsService
  import org.mozilla.fenix.components.metrics.GleanMetricsService
-@@ -60,34 +53,6 @@
-     val crashReporter: CrashReporter by lazyMonitored {
+@@ -64,34 +57,6 @@ class Analytics(
          val services = mutableListOf<CrashReporterService>()
          val distributionId = "Mozilla"
--
+ 
 -        if (isSentryEnabled()) {
 -            val sentryService =
 -                SentryService(
@@ -197,10 +212,11 @@ diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components
 -
 -            services.add(sentryService)
 -        }
- 
+-
          // The name "Fenix" here matches the product name on Socorro and is unrelated to the actual app name:
          // https://bugzilla.mozilla.org/show_bug.cgi?id=1523284
-@@ -178,11 +143,6 @@
+         val socorroService =
+@@ -181,11 +146,6 @@ class Analytics(
          MetricController.create(
              listOf(
                  GleanMetricsService(context),
@@ -212,7 +228,7 @@ diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components
                  FirstSessionMetricsService(context),
                  InstallReferrerMetricsService(context, settings),
                  GleanUsageReportingMetricsService(gleanProfileIdStore = GleanProfileIdPreferenceStore(context)),
-@@ -197,18 +157,6 @@
+@@ -201,18 +161,6 @@ class Analytics(
      }
  }
  
@@ -234,7 +250,7 @@ diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components
 diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/Push.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/Push.kt
 --- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/Push.kt
 +++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/Push.kt
-@@ -4,65 +4,15 @@
+@@ -4,64 +4,15 @@
  
  package org.mozilla.fenix.components
  
@@ -248,7 +264,6 @@ diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components
 -import mozilla.components.support.base.log.logger.Logger
 -import org.mozilla.fenix.R
 -import org.mozilla.fenix.ext.components
--import org.mozilla.fenix.perf.lazyMonitored
 -import org.mozilla.fenix.push.FirebasePushService
  
  /**
@@ -259,7 +274,7 @@ diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components
 + * Matreshka intentionally ships without Firebase Messaging, so push is disabled.
   */
  class Push(val context: Context, crashReporter: CrashReporter) {
--    val feature by lazyMonitored {
+-    val feature by lazy {
 -        pushConfig?.let { config ->
 -            AutoPushFeature(
 -                context = context,
@@ -270,14 +285,14 @@ diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components
 -        }
 -    }
 -
--    private val pushConfig: PushConfig? by lazyMonitored {
+-    private val pushConfig: PushConfig? by lazy {
 -        val logger = Logger("PushConfig")
 -        val projectIdKey = context.getString(R.string.pref_key_push_project_id)
 -        @SuppressLint("DiscouragedApi")
 -        val resId = context.resources.getIdentifier(projectIdKey, "string", context.packageName)
 -        if (resId == 0) {
 -            logger.warn("No firebase configuration found; cannot support push service.")
--            return@lazyMonitored null
+-            return@lazy null
 -        }
 -
 -        logger.debug("Creating push configuration for autopush.")
@@ -301,41 +316,14 @@ diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components
 -        }
 -    }
 -
--    private val pushService by lazyMonitored { FirebasePushService() }
+-    private val pushService by lazy { FirebasePushService() }
 +    val feature: AutoPushFeature? = null
  }
-diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/FenixApplication.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/FenixApplication.kt
---- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/FenixApplication.kt
-+++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/FenixApplication.kt
-@@ -429,10 +429,6 @@
-                         components.settings.hasMadeMarketingTelemetrySelection,
-                 isDailyUsagePingEnabled = components.settings.isDailyUsagePingEnabled,
-             )
--        } else {
--            CoroutineScope(IO).launch {
--                components.distributionIdManager.startAdjustIfSkippingConsentScreen()
--            }
-         }
- 
-         setupPush()
-diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/metrics/InstallReferrerHandlingService.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/metrics/InstallReferrerHandlingService.kt
---- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/metrics/InstallReferrerHandlingService.kt
-+++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/metrics/InstallReferrerHandlingService.kt
-@@ -91,9 +91,6 @@
-                                 distributionIdManager.updateDistributionIdFromUtmParams(
-                                     UTMParams.parseUTMParameters(installReferrerResponse)
-                                 )
--                                scope.launch {
--                                    distributionIdManager.startAdjustIfSkippingConsentScreen()
--                                }
-                             }
- 
-                             scope.launch {
 diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/metrics/AdjustMetricsService.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/metrics/AdjustMetricsService.kt
 deleted file mode 100644
 --- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/metrics/AdjustMetricsService.kt
 +++ /dev/null
-@@ -1,322 +0,0 @@
+@@ -1,327 +0,0 @@
 -/* This Source Code Form is subject to the terms of the Mozilla Public
 - * License, v. 2.0. If a copy of the MPL was not distributed with this
 - * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
@@ -343,6 +331,7 @@ deleted file mode 100644
 -package org.mozilla.fenix.components.metrics
 -
 -import android.app.Application
+-import android.os.SystemClock
 -import androidx.annotation.VisibleForTesting
 -import com.adjust.sdk.AdjustConfig
 -import com.adjust.sdk.AdjustEvent
@@ -525,10 +514,14 @@ deleted file mode 100644
 -    }
 -
 -    private fun setAttributionChangedListener(config: AdjustConfig, settings: Settings) {
--        val timerId = AdjustAttribution.adjustAttributionTime.start()
+-        // TODO(bug 2090806): We have to avoid the start/stopAndAccumulate API here at the moment due to crashes when
+-        // this runs before Glean init.
+-        // That's fixed in Glean upstream, but has not made it into a release.
+-        // Once that's out we can switch it back.
+-        val startTime = SystemClock.elapsedRealtime()
 -
 -        config.setOnAttributionChangedListener {
--            AdjustAttribution.adjustAttributionTime.stopAndAccumulate(timerId)
+-            AdjustAttribution.adjustAttributionTime.accumulateSingleSample(SystemClock.elapsedRealtime() - startTime)
 -
 -            if (!it.network.isNullOrEmpty()) {
 -                settings.adjustNetwork = it.network
@@ -774,6 +767,19 @@ deleted file mode 100644
 -        const val DYNAMIC_CALLBACK_ID = "dynamic_callbacks"
 -    }
 -}
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/metrics/InstallReferrerHandlingService.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/metrics/InstallReferrerHandlingService.kt
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/metrics/InstallReferrerHandlingService.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/metrics/InstallReferrerHandlingService.kt
+@@ -91,9 +91,6 @@ class InstallReferrerHandlingService(
+                                 distributionIdManager.updateDistributionIdFromUtmParams(
+                                     UTMParams.parseUTMParameters(installReferrerResponse)
+                                 )
+-                                scope.launch {
+-                                    distributionIdManager.startAdjustIfSkippingConsentScreen()
+-                                }
+                             }
+ 
+                             scope.launch {
 diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/push/FirebasePushService.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/push/FirebasePushService.kt
 deleted file mode 100644
 --- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/push/FirebasePushService.kt

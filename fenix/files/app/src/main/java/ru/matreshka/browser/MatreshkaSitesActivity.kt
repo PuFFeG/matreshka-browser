@@ -239,9 +239,9 @@ private fun MatreshkaSitesScreen(
                     )
                 }
 
-                trust.staleReason?.let { reason ->
+                trust.warningReason?.let { reason ->
                     item {
-                        StaleWarning(reason)
+                        TrustWarningCard(reason)
                     }
                 }
 
@@ -301,7 +301,7 @@ private fun MatreshkaSitesScreen(
 }
 
 @Composable
-private fun StaleWarning(reason: String) {
+private fun TrustWarningCard(reason: String) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors =
@@ -315,7 +315,7 @@ private fun StaleWarning(reason: String) {
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
-                text = "Список может быть устаревшим",
+                text = "Срок действия сертификата",
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(

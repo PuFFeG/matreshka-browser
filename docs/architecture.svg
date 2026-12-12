@@ -16,7 +16,7 @@
 
   <text x="50" y="56" fill="#f8fafc" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="26" font-weight="700">Matreshka Browser / архитектура</text>
   <text x="50" y="82" fill="#94a3b8" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13">Fenix UI → слой Matreshka → пропатченный GeckoView</text>
-  <text x="1150" y="56" text-anchor="end" fill="#64748b" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12">Firefox 160.0a1 · BuildID 20261022001515</text>
+  <text x="1150" y="56" text-anchor="end" fill="#64748b" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12">Firefox 162.0 · BuildID 20261211152544</text>
   <text x="1150" y="82" text-anchor="end" fill="#64748b" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12">ARM64 · minSdk 26 · MPL-2.0</text>
   <line x1="50" y1="102" x2="1150" y2="102" stroke="#243047" stroke-width="1"/>
 
@@ -48,7 +48,7 @@
     <rect x="400" y="150" width="300" height="82" rx="12" fill="#111a2c" stroke="#2b3b55" stroke-width="1"/>
     <text x="420" y="181" fill="#e6edf7" font-size="16" font-weight="600">trust.json</text>
     <text x="420" y="203" fill="#94a3b8" font-size="12">70 host-записей + 2 российских корня</text>
-    <text x="420" y="219" fill="#94a3b8" font-size="12">обновлён 2026-10-22</text>
+    <text x="420" y="219" fill="#94a3b8" font-size="12">обновлён 2026-12-11</text>
 
     <!-- Repository -->
     <rect x="400" y="270" width="300" height="96" rx="12" fill="#111a2c" stroke="#2b3b55" stroke-width="1"/>

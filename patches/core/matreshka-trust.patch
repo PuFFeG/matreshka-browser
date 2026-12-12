@@ -1,8 +1,8 @@
 diff --git a/mobile/android/geckoview/api.txt b/mobile/android/geckoview/api.txt
-index 75692a6..7a896db 100644
+index e31d1cb046..12f88cd9c4 100644
 --- a/mobile/android/geckoview/api.txt
 +++ b/mobile/android/geckoview/api.txt
-@@ -1111,6 +1111,7 @@ package org.mozilla.geckoview {
+@@ -1114,6 +1114,7 @@ package org.mozilla.geckoview {
      method @Nullable public String[] getLocales();
      method public boolean getLoginAutofillEnabled();
      method public boolean getLowMemoryDetection();
@@ -10,7 +10,7 @@ index 75692a6..7a896db 100644
      method public boolean getParallelMarkingEnabled();
      method public boolean getPauseForDebuggerEnabled();
      method @NonNull public boolean getPostQuantumKeyExchangeEnabled();
-@@ -1169,6 +1170,7 @@ package org.mozilla.geckoview {
+@@ -1174,6 +1175,7 @@ package org.mozilla.geckoview {
      method @NonNull public GeckoRuntimeSettings setLnaEnabled(boolean);
      method public void setLocales(@Nullable String[]);
      method @NonNull public GeckoRuntimeSettings setLoginAutofillEnabled(boolean);
@@ -18,19 +18,19 @@ index 75692a6..7a896db 100644
      method @NonNull public GeckoRuntimeSettings setParallelMarkingEnabled(boolean);
      method @NonNull public GeckoRuntimeSettings setPostQuantumKeyExchangeEnabled(boolean);
      method @NonNull public GeckoRuntimeSettings setPreferredColorScheme(int);
-@@ -1243,6 +1245,7 @@ package org.mozilla.geckoview {
+@@ -1249,6 +1251,7 @@ package org.mozilla.geckoview {
      method @NonNull public GeckoRuntimeSettings.Builder locales(@Nullable String[]);
      method @NonNull public GeckoRuntimeSettings.Builder loginAutofillEnabled(boolean);
      method @NonNull public GeckoRuntimeSettings.Builder lowMemoryDetection(boolean);
 +    method @NonNull public GeckoRuntimeSettings.Builder matreshkaTrust(@NonNull String);
      method @NonNull public GeckoRuntimeSettings.Builder pauseForDebugger(boolean);
      method @NonNull public GeckoRuntimeSettings.Builder preferredColorScheme(int);
-     method @NonNull public GeckoRuntimeSettings.Builder remoteDebuggingEnabled(boolean);
+     method @NonNull public GeckoRuntimeSettings.Builder proguardUuid(@Nullable String);
 diff --git a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoRuntimeSettings.java b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoRuntimeSettings.java
-index 2c0746b..0c72294 100644
+index b8bebd0dd6..cc36d815cd 100644
 --- a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoRuntimeSettings.java
 +++ b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoRuntimeSettings.java
-@@ -629,6 +629,22 @@ public final class GeckoRuntimeSettings extends RuntimeSettings {
+@@ -656,6 +656,22 @@ public final class GeckoRuntimeSettings extends RuntimeSettings {
        return this;
      }
  
@@ -53,7 +53,7 @@ index 2c0746b..0c72294 100644
      /**
       * Set the factor by which to increase the keepalive timeout when the NS_HTTP_LARGE_KEEPALIVE
       * flag is used for a connection.
-@@ -839,6 +855,8 @@ public final class GeckoRuntimeSettings extends RuntimeSettings {
+@@ -869,6 +885,8 @@ public final class GeckoRuntimeSettings extends RuntimeSettings {
            "docshell.shistory.sameDocumentNavigationOverridesLoadType.forceDisable", "");
    /* package */ final Pref<String> mBannedPorts =
        new Pref<String>("network.security.ports.banned", "");
@@ -62,7 +62,7 @@ index 2c0746b..0c72294 100644
    /* package */ final PrefWithoutDefault<Boolean> mRemoteSettingCrashPullNeverShowAgain =
        new PrefWithoutDefault<Boolean>("browser.crashReports.requestedNeverShowAgain");
    /* package */ final PrefWithoutDefault<String> mCrliteChannel =
-@@ -2482,6 +2500,27 @@ public final class GeckoRuntimeSettings extends RuntimeSettings {
+@@ -2545,6 +2563,27 @@ public final class GeckoRuntimeSettings extends RuntimeSettings {
      return mCrliteChannel.get();
    }
  
@@ -91,12 +91,14 @@ index 2c0746b..0c72294 100644
    /* protected */ @NonNull
    GeckoRuntimeSettings setProcessCount(final int processCount) {
 diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
+index 8a27d6eecb..4f745a3e84 100644
 --- a/modules/libpref/init/StaticPrefList.yaml
 +++ b/modules/libpref/init/StaticPrefList.yaml
-@@ -12438,6 +12438,38 @@
+@@ -12568,6 +12568,38 @@
+   value: @IS_NIGHTLY_BUILD@
    mirror: always
  
- #---------------------------------------------------------------------------
++#---------------------------------------------------------------------------
 +# Prefs starting with "matreshka."
 +#---------------------------------------------------------------------------
 +
@@ -128,12 +130,11 @@ diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/Sta
 +  value: ""
 +  mirror: always
 +
-+#---------------------------------------------------------------------------
+ #---------------------------------------------------------------------------
  # Prefs starting with "media."
  #---------------------------------------------------------------------------
- 
 diff --git a/modules/libpref/moz.build b/modules/libpref/moz.build
-index 208fb28..42042f9 100644
+index 208fb28620..42042f9e0b 100644
 --- a/modules/libpref/moz.build
 +++ b/modules/libpref/moz.build
 @@ -58,6 +58,7 @@ pref_groups = [
@@ -145,7 +146,7 @@ index 208fb28..42042f9 100644
      "memory",
      "middlemouse",
 diff --git a/security/certverifier/NSSCertDBTrustDomain.cpp b/security/certverifier/NSSCertDBTrustDomain.cpp
-index 9fa06f4..a2437d4 100644
+index 75e194a180..6d8d3ccda9 100644
 --- a/security/certverifier/NSSCertDBTrustDomain.cpp
 +++ b/security/certverifier/NSSCertDBTrustDomain.cpp
 @@ -10,6 +10,7 @@
@@ -156,14 +157,15 @@ index 9fa06f4..a2437d4 100644
  #include "MultiLogCTVerifier.h"
  #include "NSSErrorsService.h"
  #include "PKCS11ModuleDB.h"
-@@ -293,6 +294,27 @@ Result NSSCertDBTrustDomain::FindIssuer(Input encodedIssuerName,
+@@ -292,6 +293,28 @@ Result NSSCertDBTrustDomain::FindIssuer(Input encodedIssuerName,
          thirdPartyIntermediateInput, IssuerSource::ThirdPartyCertificates});
    }
  
-+  // Matreshka: for explicitly allowlisted hosts only, also consider the CA
-+  // certificates bundled in matreshka.trust.json as potential issuers. The
-+  // backing DER array must outlive CheckCandidates(), which is why it is
-+  // declared in this scope.
++  // Matreshka: for eligible hosts (an explicit bundle entry, or an enabled
++  // .ru/.рф fallback), also consider the CA certificates bundled in
++  // matreshka.trust.json as potential issuers. The chain must still validate
++  // to one of those bundled roots. The backing DER array must outlive
++  // CheckCandidates(), which is why it is declared in this scope.
 +  nsTArray<nsTArray<uint8_t>> matreshkaCandidates;
 +  if (mHostname) {
 +    nsDependentCString host(mHostname);
@@ -184,12 +186,13 @@ index 9fa06f4..a2437d4 100644
    if (!mCertStorage) {
      return Result::FATAL_ERROR_LIBRARY_FAILURE;
    }
-@@ -515,6 +537,15 @@ Result NSSCertDBTrustDomain::GetCertTrust(EndEntityOrCA endEntityOrCA,
+@@ -507,6 +530,16 @@ Result NSSCertDBTrustDomain::GetCertTrust(EndEntityOrCA endEntityOrCA,
      }
    }
  
-+  // Matreshka: only allowlisted hosts trust the exact bundled CA certificates.
-+  // This intentionally does not alter trust decisions for any other host.
++  // Matreshka: for eligible hosts (an explicit bundle entry, or an enabled
++  // .ru/.рф fallback), trust the exact bundled CA certificates. This
++  // intentionally does not alter trust decisions for any other host.
 +  if (endEntityOrCA == EndEntityOrCA::MustBeCA && mHostname &&
 +      IsMatreshkaBundledTrustAnchor(nsDependentCString(mHostname),
 +                                    candidateCertDER)) {
@@ -202,9 +205,10 @@ index 9fa06f4..a2437d4 100644
      if (InputsAreEqual(candidateCertDER, thirdPartyRootInput)) {
 diff --git a/security/manager/ssl/MatreshkaTrust.cpp b/security/manager/ssl/MatreshkaTrust.cpp
 new file mode 100644
+index 0000000000..ad71850dbc
 --- /dev/null
 +++ b/security/manager/ssl/MatreshkaTrust.cpp
-@@ -0,0 +1,272 @@
+@@ -0,0 +1,264 @@
 +/* -*- Mode: C++; tab-width: 8; indent-tabs-mode: nil; c-basic-offset: 2 -*- */
 +/* vim: set ts=8 sts=2 et sw=2 tw=80: */
 +/* This Source Code Form is subject to the terms of the Mozilla Public
@@ -410,14 +414,6 @@ new file mode 100644
 +
 +}  // namespace
 +
-+bool IsMatreshkaListedHost(const nsACString& aHost) {
-+  if (!StaticPrefs::matreshka_trust_enabled()) {
-+    return false;
-+  }
-+  RefPtr<MatreshkaTrustData> data = GetTrustData();
-+  return IsHostListed(data, aHost);
-+}
-+
 +bool GetMatreshkaIssuerCandidates(
 +    const nsACString& aHost, const mozilla::pkix::Input& aEncodedIssuerName,
 +    nsTArray<nsTArray<uint8_t>>& aCandidateDERs) {
@@ -479,10 +475,10 @@ new file mode 100644
 +}  // namespace mozilla
 diff --git a/security/manager/ssl/MatreshkaTrust.h b/security/manager/ssl/MatreshkaTrust.h
 new file mode 100644
-index 0000000..75a9374
+index 0000000000..dc1170920c
 --- /dev/null
 +++ b/security/manager/ssl/MatreshkaTrust.h
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,41 @@
 +/* -*- Mode: C++; tab-width: 8; indent-tabs-mode: nil; c-basic-offset: 2 -*- */
 +/* vim: set ts=8 sts=2 et sw=2 tw=80: */
 +/* This Source Code Form is subject to the terms of the Mozilla Public
@@ -501,14 +497,10 @@ index 0000000..75a9374
 +namespace mozilla {
 +namespace psm {
 +
-+// Returns true when matreshka.trust.enabled is true and aHost is either an
-+// exact entry in the bundle's host list or matches a ".suffix" entry. The
-+// check is case-insensitive and a single trailing dot on aHost is ignored.
-+bool IsMatreshkaListedHost(const nsACString& aHost);
-+
-+// For an allowlisted host, appends a copy of the DER bytes of every bundled
-+// certificate whose subject matches aEncodedIssuerName. Returns true if at
-+// least one candidate was appended.
++// For an eligible host (explicit bundle entry, or .ru/.рф when
++// matreshka.trust.ru_fallback is enabled), appends a copy of the DER bytes of
++// each bundled certificate whose subject matches aEncodedIssuerName; the chain
++// must still validate to a bundled root. Returns true if any were appended.
 +//
 +// The certificate bytes are copied into aCandidateDERs so that callers can
 +// create mozilla::pkix::Input objects that stay valid for the duration of
@@ -517,9 +509,10 @@ index 0000000..75a9374
 +    const nsACString& aHost, const mozilla::pkix::Input& aEncodedIssuerName,
 +    nsTArray<nsTArray<uint8_t>>& aCandidateDERs);
 +
-+// For an allowlisted host, returns true if aCandidateCertDER is byte-for-byte
-+// identical to one of the certificates bundled in the trust data. Only these
-+// exact certificates are promoted to trust anchors; nothing else is affected.
++// For an eligible host (explicit bundle entry, or .ru/.рф when
++// matreshka.trust.ru_fallback is enabled), returns true if aCandidateCertDER
++// is byte-for-byte identical to one of the trust data's bundled certificates.
++// Only these exact certificates are promoted to trust anchors.
 +bool IsMatreshkaBundledTrustAnchor(
 +    const nsACString& aHost, const mozilla::pkix::Input& aCandidateCertDER);
 +
@@ -528,23 +521,22 @@ index 0000000..75a9374
 +
 +#endif  // mozilla_psm_MatreshkaTrust_h
 diff --git a/security/manager/ssl/moz.build b/security/manager/ssl/moz.build
-index 1aea028..44aa16d 100644
+index ee748c9671..35845575d1 100644
 --- a/security/manager/ssl/moz.build
 +++ b/security/manager/ssl/moz.build
-@@ -104,6 +104,7 @@ UNIFIED_SOURCES += [
+@@ -96,6 +96,7 @@ UNIFIED_SOURCES += [
+     "DataStorageManager.cpp",
+     "EnterpriseRoots.cpp",
      "FIPSUtils.cpp",
-     "IPCClientCertsChild.cpp",
-     "IPCClientCertsParent.cpp",
 +    "MatreshkaTrust.cpp",
      "md4.c",
      "nsCertOverrideService.cpp",
      "nsCertTree.cpp",
-@@ -151,7 +152,8 @@ SOURCE_HEADERS += [
- SOURCE_HEADERS += [
-     "AppSignatureVerification.h",
-     "AppTrustDomain.h",
+@@ -144,6 +145,7 @@ SOURCE_HEADERS += [
      "ContentSignatureVerifier.h",
      "DataStorageManager.h",
      "FIPSUtils.h",
 +    "MatreshkaTrust.h",
      "md4.h",
+     "nsCertOverrideService.h",
+     "nsCertTree.h",

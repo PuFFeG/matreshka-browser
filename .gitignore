@@ -1,5 +1,5 @@
 # Firefox source and build outputs
-gecko/
+/gecko/
 obj-*/
 dist/
 *.apk

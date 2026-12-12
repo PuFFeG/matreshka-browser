@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Copy the Matreshka Fenix integration over a Firefox/Fenix source tree.
+# Install only the new Matreshka Fenix files over a Firefox/Fenix source tree.
+# Changes to upstream Fenix files live in
+# patches/fenix/0000-matreshka-fenix-integration.patch and are not copied here.
 # Usage: ./fenix/apply.sh /path/to/firefox/mobile/android/fenix
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -9,9 +11,11 @@ if [ -z "$FENIX_DIR" ]; then
     exit 2
 fi
 [ -d "$FENIX_DIR/app" ] || { echo "error: Fenix tree not found: $FENIX_DIR" >&2; exit 1; }
+# Resolve before cd so a relative path keeps pointing at the caller's tree.
+FENIX_DIR="$(cd "$FENIX_DIR" && pwd)"
 cd "$HERE/files"
 find . -type f -print0 | while IFS= read -r -d '' f; do
     mkdir -p "$FENIX_DIR/$(dirname "$f")"
     cp "$f" "$FENIX_DIR/$f"
 done
-echo "Applied Matreshka Fenix files to $FENIX_DIR"
+echo "Installed new Matreshka Fenix files to $FENIX_DIR"

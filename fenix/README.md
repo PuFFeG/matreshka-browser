@@ -5,8 +5,20 @@ tree at `mobile/android/fenix`.
 
 ## What it changes
 
+New Matreshka files live in `files/` and are installed by `fenix/apply.sh`. Edits to files
+that already exist in Mozilla's Fenix tree are carried by
+`patches/fenix/0000-matreshka-fenix-integration.patch`.
+
+New files:
+
 - `app/src/main/java/ru/matreshka/browser/`: `TrustConfig`, `TrustRepository`,
   `TrustPartition`, `MatreshkaTrustBridge`, `TrustWarning`, `MatreshkaSitesActivity`.
+- `app/src/main/assets/matreshka/trust.json`: bundled host list and CA certificates.
+- `app/src/main/res/drawable/matreshka_*` and `app/src/main/res/mipmap-anydpi-v26/`:
+  launcher and warning-shield drawables.
+
+Upstream files changed by patch 0000:
+
 - `GeckoProvider.kt`: builds the Matreshka trust bundle and passes it to
   `GeckoRuntimeSettings` through reflection; can re-apply it after the list changes.
 - `Core.kt`: installs `MatreshkaStorageMiddleware` before `EngineMiddleware`, so new tabs on
@@ -27,8 +39,11 @@ The core trust patch lives in [`../patches/core/`](../patches/core/), not here. 
 `matreshka.trust.enabled`, `matreshka.trust.ru_fallback` and `matreshka.trust.json`, plus the
 C++ verification hook.
 
+The bundle contents and the update procedure are documented in
+[`../docs/trust-bundle.md`](../docs/trust-bundle.md).
+
 Telemetry and crash-SDK removals live in [`../patches/fenix/`](../patches/fenix/); they are
-applied after the overlay by `scripts/apply-fenix-patches.sh`.
+applied after the Matreshka files are installed by `scripts/apply-fenix-patches.sh`.
 
 ## Apply
 
@@ -42,8 +57,13 @@ Or apply both the core patch and this overlay:
 FIREFOX_SRC=/path/to/firefox ./scripts/apply.sh
 ```
 
-The overlay copies full files, so it is idempotent but not a rebase-aware patch. Re-check it
-against every new upstream snapshot.
+The overlay installs only new Matreshka files. Changes to upstream Fenix files are ordinary
+patches, so a new upstream snapshot produces a visible `git apply` conflict instead of silently
+overwriting Mozilla's code.
+
+Debug and release builds intentionally share the `ru.matreshka.browser` package id, so a debug
+build cannot update a release build signed with a different key: uninstall the other variant
+first, which also removes its data.
 
 ## Build
 
@@ -51,7 +71,7 @@ Debug x86_64 for emulator testing:
 
 ```sh
 cd /path/to/firefox
-export JAVA_HOME="$HOME/.mozbuild/jdk/jdk-17.0.21.1+2"
+export JAVA_HOME="$HOME/.mozbuild/jdk/jdk-25.0.5+8"
 export MOZCONFIG=$PWD/mozconfig
 ./mach gradle fenix:assembleDebug
 ```
@@ -70,7 +90,7 @@ obj-aarch64-unknown-linux-android/gradle/build/mobile/android/fenix/app/outputs/
 ```
 
 Signing and the release flow are in [`../scripts/`](../scripts/). The release APK is
-`ru.matreshka.browser`, version 0.3.0, minSdk 26, native `arm64-v8a`.
+`ru.matreshka.browser`, version 0.4.0, minSdk 26, native `arm64-v8a`.
 
 ## Verified
 
